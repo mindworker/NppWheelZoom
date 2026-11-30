@@ -1,0 +1,8 @@
+build/
+dist/
+*.obj
+*.res
+*.lib
+*.exp
+*.dll
+pluginlist-entry/
