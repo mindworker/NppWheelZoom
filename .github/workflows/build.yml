@@ -1,0 +1,62 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing release tag to attach ZIPs to (e.g. v1.0.5). Empty = build only.'
+        required: false
+        default: ''
+      arch:
+        description: 'Architecture(s) to attach, space separated (existing assets are never overwritten)'
+        required: false
+        default: 'arm64'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build x64, x86, arm64
+        shell: cmd
+        run: build.bat x64 x86 arm64
+
+      - name: Show hashes (SHA-256 = "id" in nppPluginList)
+        shell: pwsh
+        run: Get-FileHash dist\*.zip -Algorithm SHA256 | ForEach-Object { "{0}  {1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WheelZoom-zips
+          path: dist/*.zip
+
+      - name: Create release (tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/*.zip --title "WheelZoom ${{ github.ref_name }}" --generate-notes
+
+      - name: Attach to existing release (manual run)
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          ARCHS: ${{ inputs.arch }}
+        run: |
+          $files = foreach ($a in $env:ARCHS -split '\s+' | Where-Object { $_ }) {
+            $f = Get-ChildItem "dist\WheelZoom_*_$a.zip"
+            if (-not $f) { throw "No ZIP for $a" }
+            if ("v" + ($f.BaseName -replace '^WheelZoom_|_[^_]+$','') -ne $env:TAG) { throw "$($f.Name) does not match tag $env:TAG" }
+            $f.FullName
+          }
+          gh release upload $env:TAG @files
