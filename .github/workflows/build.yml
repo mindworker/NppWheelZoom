@@ -57,6 +57,6 @@ jobs:
             $f = Get-ChildItem "dist\WheelZoom_*_$a.zip"
             if (-not $f) { throw "No ZIP for $a" }
             if ("v" + ($f.BaseName -replace '^WheelZoom_|_[^_]+$','') -ne $env:TAG) { throw "$($f.Name) does not match tag $env:TAG" }
-            $f.FullName
+            "dist/$($f.Name)"   # relative path: gh cuts absolute Windows paths at the drive colon
           }
           gh release upload $env:TAG @files
